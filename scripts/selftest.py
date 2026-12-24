@@ -1238,6 +1238,33 @@ def overlap_checks():
     check("a markdown target is measured whole",
           embedded is None and text == book.read_text(encoding="utf-8"),
           f"{embedded}, {len(text)} chars")
+    # Where the PDF is kept when --cache names nothing. It was a fixed name in
+    # the system temp directory, which any other user of the machine can
+    # create first and fill. The environment is set here rather than read, so
+    # the check says the same on every machine.
+    saved = {k: os.environ.get(k) for k in ("HOME", "XDG_CACHE_HOME")}
+    try:
+        os.environ["HOME"] = "/home/example"
+        os.environ.pop("XDG_CACHE_HOME", None)
+        plain = overlap.default_cache()
+        os.environ["XDG_CACHE_HOME"] = "/var/cache/example"
+        named = overlap.default_cache()
+        os.environ["XDG_CACHE_HOME"] = "relative/cache"
+        relative = overlap.default_cache()
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    home = Path("/home/example/.cache/berndeutsch-for-ai")
+    check("pdf-overlap keeps the PDF in the user's own cache directory",
+          plain == home, str(plain))
+    check("and in XDG_CACHE_HOME where that is set",
+          named == Path("/var/cache/example/berndeutsch-for-ai"), str(named))
+    check("but not in a relative XDG_CACHE_HOME", relative == home, str(relative))
+    check("pdf-overlap no longer names the system temp directory",
+          "tempfile" not in (REPO / "scripts" / "pdf-overlap").read_text(encoding="utf-8"))
 
 
 def mutation_order_checks():
