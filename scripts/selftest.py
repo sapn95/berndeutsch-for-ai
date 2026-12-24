@@ -222,6 +222,8 @@ FIRES = [
     # rule that took two backslashes for a path silenced this one, whose only
     # marker stands between them.
     ('"Hallo\\nisch\\nguet"', "escaped line breaks around the only marker"),
+    ('"Q:\\nIsch das guet?"', "a one-letter label and an escaped line break "
+     "are no drive"),
 ]
 
 # Prompts that MUST stay silent. Every one of these fired at some point.
@@ -534,7 +536,7 @@ def hook_checks(tmp):
     # Bernese word.
     windows_paths = [
         ("a drive", "C:\\daten", True),
-        ("a lower-case drive", "c:\\temp", True),
+        ("a lower-case drive", "c:\\daten", True),
         ("a drive after a quote", '"D:\\daten\\tisch"', True),
         ("a drive behind an option", "--out=D:\\daten", True),
         # The SECOND colon decides here, so the search has to go on after a
@@ -544,7 +546,18 @@ def hook_checks(tmp):
         ("a share", "\\\\host\\share", True),
         ("a share after a quote", '"\\\\host\\share"', True),
         ("a share as JSON writes it", "\\\\\\\\host\\\\share", True),
+        # A first name that starts like an escape is still a path as soon as
+        # a second backslash follows it.
+        ("a drive and a name that starts like an escape", "C:\\ritz\\menu", True),
+        ("a drive and nothing behind it", "C:\\", True),
         ("a label before an escaped line break", "Note:\\nisch", False),
+        # One letter, a colon and an escaped line break: a label in a pasted
+        # string, and the word behind it may be the only marker there is.
+        ("a one-letter label before an escaped line break", '"Q:\\nIsch', False),
+        ("a one-letter label before an escaped tab", "a:\\tisch", False),
+        # The price of those two, written down: one name directly under the
+        # drive that starts with n, r or t is read as it was before.
+        ("a drive and one name that starts like an escape", "C:\\temp", False),
         ("a colon with no letter before it", ":\\daten", False),
         ("a digit before the colon", "1:\\daten", False),
         ("a letter that is not ASCII before the colon", "ä:\\daten", False),

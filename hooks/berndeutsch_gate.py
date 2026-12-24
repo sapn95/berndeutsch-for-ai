@@ -403,6 +403,12 @@ def looks_like_windows_path(chunk):
     backslash, at the start of the chunk or after a quote or a bracket; in
     "one\\\\nline" the pair is an escaped line break in the middle of a string.
 
+    And one spelling that could be either is left alone: "Q:\\nIsch" is a
+    one-letter label and an escaped line break in a pasted string far more
+    often than it is a file named nIsch on drive Q. So a drive whose only
+    backslash is followed by n, r or t is not taken for one; a path of any
+    depth brings a second backslash.
+
     A relative path such as src\\tisch has neither, and nothing tells it from
     "name\\tuet", a tab escape in a pasted string. It is left to the escape
     rule in scan_window, as before: reading a pasted string as a path would
@@ -411,7 +417,9 @@ def looks_like_windows_path(chunk):
     i = chunk.find(":\\")
     while i != -1:
         if (i and chunk[i - 1].isascii() and chunk[i - 1].isalpha()
-                and (i == 1 or not chunk[i - 2].isalnum())):
+                and (i == 1 or not chunk[i - 2].isalnum())
+                and (chunk[i + 2:i + 3] not in ("n", "r", "t")
+                     or "\\" in chunk[i + 2:])):
             return True
         i = chunk.find(":\\", i + 1)
     i = chunk.find("\\\\")
