@@ -1251,6 +1251,10 @@ def overlap_checks():
         named = overlap.default_cache()
         os.environ["XDG_CACHE_HOME"] = "relative/cache"
         relative = overlap.default_cache()
+        # No usable home at all: a directory of the run's own, never a name
+        # somebody else could have made first.
+        os.environ["HOME"] = "no-home-here"
+        homeless = overlap.default_cache()
     finally:
         for key, value in saved.items():
             if value is None:
@@ -1263,8 +1267,15 @@ def overlap_checks():
     check("and in XDG_CACHE_HOME where that is set",
           named == Path("/var/cache/example/berndeutsch-for-ai"), str(named))
     check("but not in a relative XDG_CACHE_HOME", relative == home, str(relative))
-    check("pdf-overlap no longer names the system temp directory",
-          "tempfile" not in (REPO / "scripts" / "pdf-overlap").read_text(encoding="utf-8"))
+    private = (homeless.is_dir() and homeless.name.startswith("bd-pdf-")
+               and homeless.stat().st_mode & 0o777 == 0o700
+               and not any(homeless.iterdir()))
+    check("without a home directory it is a fresh directory of its own",
+          private, str(homeless))
+    if private:
+        homeless.rmdir()
+    check("pdf-overlap no longer uses the fixed name in the temp directory",
+          "bd-pdf-cache" not in (REPO / "scripts" / "pdf-overlap").read_text(encoding="utf-8"))
 
 
 def mutation_order_checks():

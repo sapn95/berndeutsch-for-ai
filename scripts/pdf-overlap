@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import urllib.request
 from pathlib import Path
@@ -39,20 +40,26 @@ MIN_WORD = 3
 def default_cache():
     """Where the PDF is kept between runs when --cache names no directory.
 
-    In the user's own cache directory. It used to be bd-pdf-cache in the
+    In the user's own cache directory. It used to be a fixed name in the
     system temp directory, and on a machine with other users that is a name
     any of them can create first: this script then measured NOTICE's numbers
     against whatever PDF lay there, handed that file to pdftotext, and let
-    pdftotext write pdf.txt through a link somebody had planted. A fresh
-    temporary directory per run would be safe too, but it would fetch the PDF
-    again on every run, from a site one volunteer pays for.
+    pdftotext write pdf.txt through a link somebody had planted.
     """
     base = os.environ.get("XDG_CACHE_HOME")
     # A relative XDG_CACHE_HOME is not valid and is ignored, as the
     # specification asks: it would put the cache wherever the script was run.
-    if base and Path(base).is_absolute():
+    if base and os.path.isabs(base):
         return Path(base) / "berndeutsch-for-ai"
-    return Path.home() / ".cache" / "berndeutsch-for-ai"
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    if os.path.isabs(home):
+        return Path(home) / ".cache" / "berndeutsch-for-ai"
+    # No home directory to be had: an account without one, or HOME set to
+    # something that is no path. Then a directory of this run's own, which
+    # nobody else can have made. The PDF is fetched again on the next run,
+    # from a site one volunteer pays for, which is why this is the last resort
+    # and not the rule.
+    return Path(tempfile.mkdtemp(prefix="bd-pdf-"))
 
 
 def pdf_text(cache):
