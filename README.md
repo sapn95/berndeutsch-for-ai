@@ -430,6 +430,9 @@ MIT for the code in `hooks/`, `scripts/` and the packaging files.
 README tells you to paste those files into a system prompt or an instructions
 file, which is redistribution, so they need a licence that permits it. Attribute
 as "Bärndütschi Schrybwys, github.com/sapn95/berndeutsch-for-ai, CC BY-SA 4.0".
+The short checklist the hook sends, the `CHECKLIST` string in
+`hooks/berndeutsch_gate.py`, is a copy of those rules and is CC BY-SA 4.0 as
+well, although the file around it is MIT.
 
 `corpus/` describes material belonging to others. `NOTICE` records the
 provenance of everything and is the file to read before vendoring any of it.

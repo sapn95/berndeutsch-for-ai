@@ -3,6 +3,11 @@ packaging files.
 
 rules/ is licensed separately, under CC BY-SA 4.0; see rules/LICENSE.
 
+So is one string inside the code: CHECKLIST in hooks/berndeutsch_gate.py, the
+short copy of the rulebook that the hook sends. It is the content of rules/ and
+is under CC BY-SA 4.0 like rules/, not under the MIT licence of the file around
+it.
+
 Everything else committed here is covered by the MIT licence set out below:
 README.md, NOTICE, rules/LICENSE, corpus/sources.md and corpus/labelled.tsv,
 which is a set of example prompts written for this repository. The enumeration

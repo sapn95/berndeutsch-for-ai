@@ -1679,6 +1679,25 @@ def citation_checks():
     check("the correct title is recorded somewhere",
           any(t in (REPO / "NOTICE").read_text(encoding="utf-8") for t in titles))
 
+    # The licence split was stated in three files as "code MIT, rules/ CC
+    # BY-SA", and the checklist embedded in the hook is a copy of rules/ in a
+    # file all three called MIT. Each statement of the split now names it, and
+    # so does the hook, in the comment that stands directly on the string.
+    print("licence: every statement of the split names the checklist")
+    for path in (REPO / "LICENSE", REPO / "NOTICE", REPO / "README.md"):
+        paragraphs = path.read_text(encoding="utf-8").split("\n\n")
+        check(f"{path.name} says the checklist in the hook is CC BY-SA 4.0",
+              any("CHECKLIST" in p and "CC BY-SA 4.0" in " ".join(p.split())
+                  for p in paragraphs))
+    above = HOOK.read_text(encoding="utf-8").split('CHECKLIST = """')[0]
+    comment = []
+    for line in reversed(above.splitlines()):
+        if not line.startswith("#"):
+            break
+        comment.append(line)
+    check("the hook says so on the checklist itself",
+          "CC BY-SA 4.0" in " ".join(comment), f"{len(comment)} comment line(s)")
+
     # The rulebook prescribed the doubled participle and then, ten lines later,
     # taught the undoubled one in its own grammar example, in all three copies
     # at once. A rulebook whose stated golden rule is "be consistent" cannot
