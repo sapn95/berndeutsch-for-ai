@@ -394,6 +394,45 @@ def looks_like_address(chunk):
         start = i + 1
 
 
+def looks_like_windows_path(chunk):
+    """True for a whitespace-delimited chunk that holds a Windows path.
+
+    Only the two spellings that can be nothing else. A drive: one letter, a
+    colon and a backslash, the letter standing alone, so the label in
+    "Note:\\nisch" is not one. A share: two backslashes, a name and a further
+    backslash, at the start of the chunk or after a quote or a bracket; in
+    "one\\\\nline" the pair is an escaped line break in the middle of a string.
+
+    A relative path such as src\\tisch has neither, and nothing tells it from
+    "name\\tuet", a tab escape in a pasted string. It is left to the escape
+    rule in scan_window, as before: reading a pasted string as a path would
+    silence the Bernese in it, and a miss is the worse of the two errors.
+    """
+    i = chunk.find(":\\")
+    while i != -1:
+        if (i and chunk[i - 1].isascii() and chunk[i - 1].isalpha()
+                and (i == 1 or not chunk[i - 2].isalnum())):
+            return True
+        i = chunk.find(":\\", i + 1)
+    i = chunk.find("\\\\")
+    if i == -1 or (i and chunk[i - 1].isalnum()):
+        return False
+    # Every backslash of the prefix, because a path pasted out of JSON or a
+    # string literal has four of them there.
+    name = chunk[i:].lstrip("\\")
+    return name[:1].isalnum() and "\\" in name
+
+
+def strip_windows_paths(text):
+    """Blank every chunk that is a Windows path. Linear in the length of the text.
+
+    Whitespace is left exactly as it was: this runs before the window is cut,
+    and the cut counts characters.
+    """
+    return re.sub(r"\S+", lambda m: "" if looks_like_windows_path(m.group())
+                  else m.group(), text)
+
+
 def strip_addresses(text):
     """Blank every chunk that is an address. Linear in the length of the text."""
     # Per line, not over the whole text. A bare split() collapses \n and \r
@@ -446,6 +485,15 @@ def scan_window(text):
         text = narrow
     else:
         text = unicodedata.normalize("NFC", precut(PRECUT))
+    # A Windows path leaves before the rewrite below can read it. In a path
+    # the backslash is a separator and the n, r or t behind it is the first
+    # letter of a name, so the rewrite cut "D:\daten\tisch" down to "isch": a
+    # decisive marker the prompt never contained, and the full rulebook for a
+    # German sentence about a folder. A path says as little about the language
+    # around it as any other address does. Only when one of the two prefixes
+    # is there at all, so that ordinary text does not pay for the pass.
+    if ":\\" in text or "\\\\" in text:
+        text = strip_windows_paths(text)
     # A pasted JSON log or an escaped error string contains literal \n, \r and
     # \t two-character sequences. The backslash is not a letter, so "...\nID"
     # tokenises to "nid" and "...\nIt" to "nit", conjuring supporting markers

@@ -217,6 +217,11 @@ FIRES = [
     ("Er het nid welle.", "het + nid again"),
     ("Hallo\nChum mer wei das luege.", "weak marker capitalised after a line "
      "break, grounded by luege"),
+    # The other side of the Windows path rule below. Escaped line breaks in a
+    # pasted string are not a path, however many of them one chunk holds: a
+    # rule that took two backslashes for a path silenced this one, whose only
+    # marker stands between them.
+    ('"Hallo\\nisch\\nguet"', "escaped line breaks around the only marker"),
 ]
 
 # Prompts that MUST stay silent. Every one of these fired at some point.
@@ -246,6 +251,18 @@ SILENT = [
      "escaped \\n conjuring nid + nit, three weak with modi"),
     ('Parse the TSV header "name\\tuet\\tvalue" from the export.',
      "escaped \\t conjuring the decisive marker tuet"),
+    # Windows paths. The backslash is no glue character, so the components
+    # voted, and the escape rule above cut the first letter off every component
+    # that starts with n, r or t: \tisch was read as isch and \ritz as itz.
+    # Each of these pulled the full rulebook into a German or English turn.
+    ("cd D:\\daten\\tisch\\plan und starte den Import",
+     "Windows path: \\tisch read as the decisive marker isch"),
+    ("Open C:\\hotels\\ritz\\menu please", "Windows path: \\ritz read as itz"),
+    ("Please list C:\\projects\\isch\\notes",
+     "Windows path: a component that is a marker"),
+    ("Copy \\\\fileserver\\share\\tisch to the new host", "the same on a share"),
+    ('Set "path": "C:\\\\daten\\\\tisch" in the config',
+     "the same path as JSON writes it"),
     ("procs memory swap io system cpu r b swpd free buff si so bi bo",
      "vmstat column headings si/so"),
     # The base64 alphabet uses / and +, so a blob is shredded into short letter
@@ -427,7 +444,8 @@ def hook_checks(tmp):
     # Functions in that path that decide nothing about markerhood. Naming them
     # here is the deliberate act the check exists to force.
     helpers = {"scan_window", "sentence_initial", "word_matches", "word_tokens",
-               "strip_addresses", "looks_like_address"}
+               "strip_addresses", "looks_like_address",
+               "strip_windows_paths", "looks_like_windows_path"}
     # Guard the guard: an empty derivation would satisfy any subset test.
     if check("the hook's syntax tree yields the marker-decision path",
              len(derived) >= 4, str(sorted(derived))):
@@ -508,6 +526,53 @@ def hook_checks(tmp):
     for name, chunk, want in addresses:
         got = gate.looks_like_address(chunk)
         check(f"address: {name}", got == want, f"{chunk!r} -> {got}, wanted {want}")
+
+    # Windows paths have a test of their own, because they have to leave
+    # before the escape rule runs and the address rule runs after it. Both
+    # prefixes on their own, and the near misses: every one of those is a
+    # pasted string with escapes in it, where blanking the chunk would cost a
+    # Bernese word.
+    windows_paths = [
+        ("a drive", "C:\\daten", True),
+        ("a lower-case drive", "c:\\temp", True),
+        ("a drive after a quote", '"D:\\daten\\tisch"', True),
+        ("a drive behind an option", "--out=D:\\daten", True),
+        # The SECOND colon decides here, so the search has to go on after a
+        # colon that was only a label.
+        ("a drive after a label and an escaped quote",
+         'cwd:\\"C:\\daten', True),
+        ("a share", "\\\\host\\share", True),
+        ("a share after a quote", '"\\\\host\\share"', True),
+        ("a share as JSON writes it", "\\\\\\\\host\\\\share", True),
+        ("a label before an escaped line break", "Note:\\nisch", False),
+        ("a colon with no letter before it", ":\\daten", False),
+        ("a digit before the colon", "1:\\daten", False),
+        ("a letter that is not ASCII before the colon", "ä:\\daten", False),
+        ("a drive with a forward slash", "C:/daten/isch", False),
+        ("an escaped line break", "error\\nID", False),
+        ("two escaped line breaks", "Hallo\\nisch\\nguet", False),
+        ("a doubled escape inside a string", "one\\\\nline", False),
+        ("a doubled escape after a quote", '"\\\\nDas', False),
+        # The pair must open the path, and a name must follow it at once. Both
+        # of these are a string that was escaped twice, with a marker in it.
+        ("two doubled escapes inside a string", "isch\\\\nguet\\\\nMerci", False),
+        ("a doubled escape before a quote", '\\\\"isch\\\\"', False),
+        ("two backslashes and nothing else", "\\\\", False),
+        ("a relative path", "src\\tisch", False),
+        ("an ordinary word", "Bärndütsch", False),
+        ("an empty chunk", "", False),
+    ]
+    for name, chunk, want in windows_paths:
+        got = gate.looks_like_windows_path(chunk)
+        check(f"Windows path: {name}", got == want,
+              f"{chunk!r} -> {got}, wanted {want}")
+    # And what is left of the sentence around one: the path and nothing else
+    # goes, and the whitespace stays, because the window is cut by counting
+    # characters after this ran.
+    around = "Chasch mer säge,  wo D:\\daten\\tisch\\plan\tisch?"
+    check("a Windows path is removed and its sentence is not",
+          gate.strip_windows_paths(around) == "Chasch mer säge,  wo \tisch?",
+          repr(gate.strip_windows_paths(around)))
 
     # The three examples the README names, held to what the tokeniser really
     # does. The README described them as if the glued runs survived, because
@@ -619,6 +684,11 @@ def hook_checks(tmp):
         # per-shape budgets went in: nine times the text through NFC on the one
         # branch that does the most of it, and all nine shapes stayed green.
         ("1.2 MB of decomposed Hangul", "\u1100\u1161\u11a8" * 400_000),
+        # The Windows path pass looks at every chunk once a drive or a share
+        # prefix is anywhere in the text, so its worst case is many short
+        # chunks behind one path. Just under the pre-cut, so all of them
+        # reach it.
+        ("4000 short words behind a Windows path", "C:\\a " + "ab " * 3990),
     ]
     # Each shape is held to what it actually costs, not to one flat ceiling.
     # A single 50 ms budget over shapes ranging from 0.3 ms to 7 ms gave the
@@ -656,6 +726,10 @@ def hook_checks(tmp):
         "2 MB of ordinary prose": 1.89,
         "500k recursively-decomposing codepoints": 6.63,
         "1.2 MB of decomposed Hangul": 1.76,
+        # Not from the same pass as the ten above: measured when the shape was
+        # added, on another machine, and divided by what calibrate() said
+        # there. Re-record it with the others the next time they are taken.
+        "4000 short words behind a Windows path": 3.2,
     }
     # A shape with no recorded cost would silently fall back to the floor, so
     # the two lists are held to each other rather than zipped and hoped for.
