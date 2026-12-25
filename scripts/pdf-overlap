@@ -19,6 +19,7 @@ than guessing.
 
 import argparse
 import ast
+import os
 import re
 import shutil
 import subprocess
@@ -34,6 +35,41 @@ REPO = Path(__file__).resolve().parent.parent
 RULEBOOK = REPO / "rules" / "schrybwys.md"
 UA = "pdf-overlap/1.0 (+https://github.com/sapn95/berndeutsch-for-ai)"
 MIN_WORD = 3
+
+
+def default_cache():
+    """Where the PDF is kept between runs when --cache names no directory.
+
+    In the user's own cache directory. It used to be a fixed name in the
+    system temp directory, and on a machine with other users that is a name
+    any of them can create first: this script then measured NOTICE's numbers
+    against whatever PDF lay there, handed that file to pdftotext, and let
+    pdftotext write pdf.txt through a link somebody had planted.
+    """
+    base = os.environ.get("XDG_CACHE_HOME")
+    # A relative XDG_CACHE_HOME is not valid and is ignored, as the
+    # specification asks: it would put the cache wherever the script was run.
+    if base and os.path.isabs(base):
+        return Path(base) / "berndeutsch-for-ai"
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    if os.path.isabs(home):
+        return Path(home) / ".cache" / "berndeutsch-for-ai"
+    # A user id without an account, or HOME set to something that is no path.
+    # The usual account without a home gets past this point: it has one in
+    # name, /nonexistent say, and main() finds out when it makes the directory.
+    return own_directory("there is no home directory")
+
+
+def own_directory(why):
+    """A fresh directory for this run alone, which nobody else can have made.
+
+    The last resort and not the rule: the next run fetches the PDF again, from
+    a site one volunteer pays for. So it says what to do about that.
+    """
+    cache = Path(tempfile.mkdtemp(prefix="bd-pdf-"))
+    print(f"note: {why}, so the PDF goes to {cache} and the next run fetches "
+          f"it again; --cache names a directory that stays", file=sys.stderr)
+    return cache
 
 
 def pdf_text(cache):
@@ -163,7 +199,9 @@ def main():
     ap = argparse.ArgumentParser(prog="pdf-overlap", description=__doc__.splitlines()[0])
     ap.add_argument("--phrases", type=int, default=2,
                     help="shortest shared phrase length to report (default 2)")
-    ap.add_argument("--cache", default=None, help="directory to keep the PDF in")
+    ap.add_argument("--cache", default=None,
+                    help="directory to keep the PDF in (default: "
+                         "berndeutsch-for-ai in your cache directory)")
     ap.add_argument("--file", default=None,
                     help="check another file instead of rules/schrybwys.md "
                          "(the compact rulebook and the hook's embedded "
@@ -178,8 +216,15 @@ def main():
               file=sys.stderr)
         return 2
 
-    cache = Path(args.cache).expanduser() if args.cache else Path(tempfile.gettempdir()) / "bd-pdf-cache"
-    cache.mkdir(parents=True, exist_ok=True)
+    if args.cache:
+        cache = Path(args.cache).expanduser()
+        cache.mkdir(parents=True, exist_ok=True)
+    else:
+        cache = default_cache()
+        try:
+            cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+        except OSError as exc:
+            cache = own_directory(f"{cache} cannot be made ({exc.strerror})")
 
     pdf = pdf_text(cache)
     target = Path(args.file).expanduser() if args.file else RULEBOOK
