@@ -25,8 +25,10 @@ network that is down must never look like a repository that is broken.
 
 import argparse
 import ast
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -1238,44 +1240,93 @@ def overlap_checks():
     check("a markdown target is measured whole",
           embedded is None and text == book.read_text(encoding="utf-8"),
           f"{embedded}, {len(text)} chars")
-    # Where the PDF is kept when --cache names nothing. It was a fixed name in
-    # the system temp directory, which any other user of the machine can
-    # create first and fill. The environment is set here rather than read, so
-    # the check says the same on every machine.
-    saved = {k: os.environ.get(k) for k in ("HOME", "XDG_CACHE_HOME")}
-    try:
-        os.environ["HOME"] = "/home/example"
-        os.environ.pop("XDG_CACHE_HOME", None)
-        plain = overlap.default_cache()
-        os.environ["XDG_CACHE_HOME"] = "/var/cache/example"
-        named = overlap.default_cache()
-        os.environ["XDG_CACHE_HOME"] = "relative/cache"
-        relative = overlap.default_cache()
-        # No usable home at all: a directory of the run's own, never a name
-        # somebody else could have made first.
-        os.environ["HOME"] = "no-home-here"
-        homeless = overlap.default_cache()
-    finally:
-        for key, value in saved.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
-    home = Path("/home/example/.cache/berndeutsch-for-ai")
-    check("pdf-overlap keeps the PDF in the user's own cache directory",
-          plain == home, str(plain))
-    check("and in XDG_CACHE_HOME where that is set",
-          named == Path("/var/cache/example/berndeutsch-for-ai"), str(named))
-    check("but not in a relative XDG_CACHE_HOME", relative == home, str(relative))
-    private = (homeless.is_dir() and homeless.name.startswith("bd-pdf-")
-               and homeless.stat().st_mode & 0o777 == 0o700
-               and not any(homeless.iterdir()))
-    check("without a home directory it is a fresh directory of its own",
-          private, str(homeless))
-    if private:
-        homeless.rmdir()
-    check("pdf-overlap no longer uses the fixed name in the temp directory",
-          "bd-pdf-cache" not in (REPO / "scripts" / "pdf-overlap").read_text(encoding="utf-8"))
+    overlap_cache_checks(overlap)
+
+
+def overlap_cache_checks(overlap):
+    """Where pdf-overlap keeps the PDF.
+
+    It was a fixed name in the system temp directory, which any other user of
+    the machine can create first and fill. The environment is set here rather
+    than read, so the checks say the same on every machine, and main() is run
+    for real: only pdf_text() is replaced, the one step that needs the network
+    and pdftotext, by a stand-in that notes the directory it was handed.
+    """
+    print("pdf-overlap: where it keeps the PDF")
+    used = []
+    overlap.pdf_text = lambda cache: used.append(Path(cache)) or ""
+
+    def run(*args, home, xdg=None):
+        """main() in that environment: the directory it used, or None when it
+        could not make one, and what it said on stderr."""
+        saved = {k: os.environ.get(k) for k in ("HOME", "XDG_CACHE_HOME")}
+        argv, notes = sys.argv, io.StringIO()
+        try:
+            os.environ["HOME"] = str(home)
+            os.environ.pop("XDG_CACHE_HOME", None)
+            if xdg is not None:
+                os.environ["XDG_CACHE_HOME"] = str(xdg)
+            sys.argv = ["pdf-overlap", *args]
+            with (contextlib.redirect_stdout(io.StringIO()),
+                  contextlib.redirect_stderr(notes)):
+                overlap.main()
+        except OSError as exc:
+            return None, f"{type(exc).__name__}: {exc}"
+        finally:
+            sys.argv = argv
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        return used.pop(), notes.getvalue().strip()
+
+    def private(cache):
+        return (cache is not None and cache.is_dir()
+                and cache.stat().st_mode & 0o777 == 0o700)
+
+    with tempfile.TemporaryDirectory(prefix="bd-cache-") as tmp:
+        home, xdg, named = (Path(tmp) / n for n in ("home", "xdg", "named"))
+        cache, notes = run(home=home)
+        check("the PDF is kept in the user's own cache directory",
+              cache == home / ".cache" / "berndeutsch-for-ai" and private(cache)
+              and "--cache" not in notes, f"{cache}  {notes}")
+        cache, notes = run(home=home, xdg=xdg)
+        check("and in XDG_CACHE_HOME where that is set",
+              cache == xdg / "berndeutsch-for-ai" and private(cache),
+              f"{cache}  {notes}")
+        cache, notes = run(home=home, xdg="relative/cache")
+        check("but not in a relative XDG_CACHE_HOME",
+              cache == home / ".cache" / "berndeutsch-for-ai", f"{cache}  {notes}")
+        cache, notes = run("--cache", str(named), home=home, xdg=xdg)
+        check("--cache decides over both",
+              cache == named and named.is_dir(), f"{cache}  {notes}")
+
+        # An account without a home. The usual one has a home in name that is
+        # not there and cannot be made: /nonexistent, or / in a container. A
+        # file in its place refuses in the same way, and refuses root too. The
+        # other kind has nothing that is a path at all. Both get a directory
+        # nobody can have made first, and are told how to keep the PDF.
+        blocked = Path(tmp) / "file"
+        blocked.write_text("", encoding="utf-8")
+        fresh = []
+        for what, where in (("a home that cannot be written to", blocked),
+                            ("a HOME that is no path", "no-home-here")):
+            cache, notes = run(home=where)
+            check(f"with {what} it is a fresh directory of its own",
+                  private(cache) and not any(cache.iterdir())
+                  and "--cache" in notes, f"{cache}  {notes}")
+            fresh.append(cache)
+        check("and never the same one twice", len(set(fresh)) == 2,
+              " ".join(map(str, fresh)))
+        for cache in fresh:
+            if cache is not None and cache.name.startswith("bd-pdf-"):
+                cache.rmdir()
+        # Asked for by name, it is that directory or none: going elsewhere
+        # would measure a PDF nobody meant.
+        cache, notes = run("--cache", str(blocked / "x"), home=home)
+        check("a --cache that cannot be made is refused", cache is None,
+              f"{cache}  {notes}")
 
 
 def mutation_order_checks():

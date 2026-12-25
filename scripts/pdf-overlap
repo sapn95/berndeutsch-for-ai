@@ -54,12 +54,22 @@ def default_cache():
     home = os.environ.get("HOME") or os.path.expanduser("~")
     if os.path.isabs(home):
         return Path(home) / ".cache" / "berndeutsch-for-ai"
-    # No home directory to be had: an account without one, or HOME set to
-    # something that is no path. Then a directory of this run's own, which
-    # nobody else can have made. The PDF is fetched again on the next run,
-    # from a site one volunteer pays for, which is why this is the last resort
-    # and not the rule.
-    return Path(tempfile.mkdtemp(prefix="bd-pdf-"))
+    # A user id without an account, or HOME set to something that is no path.
+    # The usual account without a home gets past this point: it has one in
+    # name, /nonexistent say, and main() finds out when it makes the directory.
+    return own_directory("there is no home directory")
+
+
+def own_directory(why):
+    """A fresh directory for this run alone, which nobody else can have made.
+
+    The last resort and not the rule: the next run fetches the PDF again, from
+    a site one volunteer pays for. So it says what to do about that.
+    """
+    cache = Path(tempfile.mkdtemp(prefix="bd-pdf-"))
+    print(f"note: {why}, so the PDF goes to {cache} and the next run fetches "
+          f"it again; --cache names a directory that stays", file=sys.stderr)
+    return cache
 
 
 def pdf_text(cache):
@@ -206,8 +216,15 @@ def main():
               file=sys.stderr)
         return 2
 
-    cache = Path(args.cache).expanduser() if args.cache else default_cache()
-    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if args.cache:
+        cache = Path(args.cache).expanduser()
+        cache.mkdir(parents=True, exist_ok=True)
+    else:
+        cache = default_cache()
+        try:
+            cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+        except OSError as exc:
+            cache = own_directory(f"{cache} cannot be made ({exc.strerror})")
 
     pdf = pdf_text(cache)
     target = Path(args.file).expanduser() if args.file else RULEBOOK
