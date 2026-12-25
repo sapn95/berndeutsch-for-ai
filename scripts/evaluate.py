@@ -161,6 +161,21 @@ def directionals():
         ("xx", "append a file path",
          lambda t: t + " See src/main/java/ch/isch/gsi/Service.java",
          "a path is not dialect"),
+        # The same path the way Windows writes it, which neither of those two
+        # rules sees: a backslash is no glue character and no part of an
+        # address. Its components voted, and the escape rule in scan_window
+        # read \tisch as a tab followed by isch, so this fired on every row.
+        ("xx", "append a Windows path",
+         lambda t: t + " See D:\\daten\\tisch\\plan",
+         "a path is not dialect, whichever way its slashes lean"),
+        # The other side of that rule, and the reason it is narrow. In a pasted
+        # string a one-letter label with the line end of a file from Windows
+        # behind it looks like a drive, and the first word of the row is glued
+        # to it: taking the two for a path silenced the rows that have their
+        # only marker there.
+        ("bd", "behind a label and an escaped line end",
+         lambda t: '"Q:\\r\\n' + t,
+         "a label in a pasted string is not a path"),
         # And GLUE itself, which needs something that is NOT an address: no
         # dot, no slash, no at-sign, nothing for the address rule to catch. A
         # pod name is the real case that fired -- itz9q read as itz.
@@ -317,6 +332,19 @@ def window_properties(gate, show_errors):
     invented = [t for t in gate.word_tokens(win.lower()) if t not in source_tokens]
     checks.append(("the window invents no token that was not in the input",
                    not invented))
+
+    # The same property over text with Windows paths in it. The filler above
+    # holds no backslash, so it never reached the one transform that can make
+    # a token: the escape rule turned \tisch into isch, \notes into otes and
+    # \ritz into itz. Paths like these two now leave before that rule runs.
+    # Pasted escapes are the exception the rule exists for and are not claimed
+    # here: "\nID" is meant to come out as ID.
+    big = (filler * 3 + "D:\\daten\\tisch\\notes " + filler * 3
+           + "\\\\host\\share\\ritz ") * 60
+    source_tokens = set(gate.word_tokens(big.lower()))
+    invented = [t for t in gate.word_tokens(gate.scan_window(big).lower())
+                if t not in source_tokens]
+    checks.append(("nor one out of a Windows path", not invented))
 
     # Slide the marker across every offset near both cuts. If the trim is wrong
     # by one anywhere, a cut lands inside "Verzeichnisch" and leaves "isch".

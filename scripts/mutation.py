@@ -51,7 +51,8 @@ DETECTION = ("word_tokens", "word_matches", "scan_window", "is_dialect",
              # consequential code in the file, and they sat outside the
              # measured scope for a round.
              "velarised", "prefixed", "suffixed", "plural_ig",
-             "looks_like_address", "strip_addresses")
+             "looks_like_address", "strip_addresses",
+             "looks_like_windows_path", "strip_windows_paths")
 # Beside the repository, not inside it. Inside, a local-directory plugin
 # install copies the working tree without consulting .gitignore, and this
 # directory was 68% of the shipped payload: a session database plus a complete
