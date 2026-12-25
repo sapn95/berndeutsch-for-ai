@@ -442,13 +442,52 @@ def looks_like_windows_path(chunk):
 
 
 def strip_windows_paths(text):
-    """Blank every chunk that is a Windows path. Linear in the length of the text.
+    """Take the Windows paths out and leave what stands next to them. Linear.
 
-    Whitespace is left exactly as it was: this runs before the window is cut,
-    and the cut counts characters.
+    The whitespace between two chunks is left exactly as it was: this runs
+    before the window is cut, and the cut counts characters.
+
+    The first version blanked the whole chunk, and Bernese that had fired
+    before there was a rule for paths went silent with it. The full stop in
+    "... uf D:\\daten\\plan. Itz wott i witer." went too, and Itz counts with a
+    capital only where a sentence starts. And a log line often has no spaces:
+    in {"path":"C:\\\\daten","text":"Chasch mer hälfe?"} the only marker stands
+    in the same chunk as the path.
     """
-    return re.sub(r"\S+", lambda m: "" if looks_like_windows_path(m.group())
-                  else m.group(), text)
+    def line_ends(m):
+        chunk = m.group()
+        if ":\\\\" not in chunk and "\\\\\\\\" not in chunk:
+            return chunk
+        # A path with doubled backslashes stands in an escaped string, and a
+        # single \n, \r or \t there is a line end or a tab, not a name. Read in
+        # pairs, because a folder can end in a pair with a line end behind it.
+        return re.sub(r"\\(.)", lambda e: " " if e[1] in "nrt" else e[0], chunk)
+
+    def without_path(m):
+        run = m.group()
+        if not looks_like_windows_path(run):
+            return run
+        # What stands in front of it in the same run is an option, a key or a
+        # bracket, and goes with it. The path ends with its last name, and a
+        # name with the first sign that hardly any name holds. A full stop at
+        # the end of the name is the sentence's.
+        last = run.rfind("\\") + 1
+        name = re.match(r"[\w.$~%#@&+-]*", run[last:]).group().rstrip(".-")
+        return run[last + len(name):]
+
+    def around_paths(m):
+        chunk = m.group()
+        if not looks_like_windows_path(chunk):
+            return chunk
+        # No Windows name can hold a quote, a < or a |, and hardly any holds
+        # one of the other three, so no path reaches across one of these.
+        left = re.sub(r"""[^"'<|,;]+""", without_path, chunk)
+        # What closed the string or the object around the path ends no
+        # sentence, but it would put the next word in the middle of one.
+        return left.rstrip(",}|`")
+
+    text = re.sub(r"\S+", line_ends, text)
+    return re.sub(r"\S+", around_paths, text)
 
 
 def strip_addresses(text):

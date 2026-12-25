@@ -305,7 +305,7 @@ flowchart TD
 
 Marker matching over the first and last 3000 characters of the prompt, so that
 a large paste neither hides the question nor costs anything to scan.
-`./scripts/selftest.py` asserts that cost rather than describing it: eight
+`./scripts/selftest.py` asserts that cost rather than describing it: a list of
 adversarial shapes, a 50 ms budget, and the measured milliseconds printed. The
 number is not repeated here because it has been wrong twice, once by 80x.
 
@@ -375,6 +375,10 @@ A Windows path is taken out before any of that, when it starts with a drive
 of the four characters above, and a pasted log is full of the escapes `\n` and
 `\t`, which are read as the whitespace they stand for: in a path that turned
 `\tisch` into `isch`.
+
+Only the path goes. What stands next to it without a space is still read: the
+next field of a JSON line, the next cell of a CSV line, the full stop that ends
+the sentence.
 
 Not every Windows path is recognised, because a rule that also silenced Bernese
 would be the worse error. Three kinds are read as if the rule were not there:

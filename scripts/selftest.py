@@ -233,6 +233,22 @@ FIRES = [
     # stands behind the end of a sentence, which is where a line break stands.
     ('"Danke.\\\\n\\\\nChasch das mache?"', "an empty line escaped twice is no "
      "share"),
+    # Only the path goes, and what stands next to it is text. The first version
+    # of the path rule blanked the whole chunk, and all of these were silent.
+    ("I ha d Datei uf D:\\daten\\plan. Itz wott i witer.",
+     "the full stop behind a path ends the sentence"),
+    ("Das ligt uf \\\\server\\share\\doku. Itz bruuche mer no d Rächt.",
+     "the same behind a share"),
+    ('{"path":"C:\\\\daten\\\\plan","text":"Chasch mer hälfe?"}',
+     "the field behind a path, in a JSON line without spaces"),
+    ('{"text":"Siehe C:\\\\daten\\\\plan\\nChasch mer hälfe?"}',
+     "the line behind a path, in an escaped string"),
+    ("<path>C:\\daten\\plan</path><text>Chasch mer hälfe?</text>",
+     "the element behind a path, in XML"),
+    ("[C:\\daten\\plan]Chasch mer hälfe?", "a word behind a path in brackets"),
+    # This one never went silent. It would if the brace were left behind.
+    ('{"path": "C:\\\\daten\\\\plan.txt"} Itz wott i witer.',
+     "a sentence behind an object with a path in it"),
 ]
 
 # Prompts that MUST stay silent. Every one of these fired at some point.
@@ -274,6 +290,15 @@ SILENT = [
     ("Copy \\\\fileserver\\share\\tisch to the new host", "the same on a share"),
     ('Set "path": "C:\\\\daten\\\\tisch" in the config',
      "the same path as JSON writes it"),
+    # And with something next to the path, which is read while the path is not.
+    ('{"path":"C:\\\\daten\\\\tisch\\\\ritz","text":"Die Datei fehlt."}',
+     "a path in a JSON line without spaces"),
+    ("C:\\hotels\\ritz\\menu;D:\\projects\\isch\\notes;Die Datei fehlt.",
+     "two paths in a CSV line"),
+    # Behind an escaped line end the letter of the drive did not stand alone,
+    # and this one went on firing.
+    ('{"text":"Siehe\\nC:\\\\daten\\\\tisch\\nDie Datei fehlt."}',
+     "a path on a line of its own in an escaped string"),
     ("procs memory swap io system cpu r b swpd free buff si so bi bo",
      "vmstat column headings si/so"),
     # The base64 alphabet uses / and +, so a blob is shredded into short letter
@@ -619,6 +644,58 @@ def hook_checks(tmp):
     check("a Windows path is removed and its sentence is not",
           gate.strip_windows_paths(around) == "Chasch mer säge,  wo \tisch?",
           repr(gate.strip_windows_paths(around)))
+    # The same without a space between the two. What stands next to the path
+    # can be the only marker in the prompt, or the full stop that lets the next
+    # one count.
+    next_to_a_path = [
+        ("a full stop", "D:\\daten\\plan. Itz", ". Itz"),
+        ("a bracket and a full stop", "(D:\\daten\\plan). Itz", "). Itz"),
+        ("a dash", "D:\\daten\\plan- Itz", "- Itz"),
+        ("a line number", "D:\\daten\\app.log:12:isch", ":12:isch"),
+        ("nothing of an option in front of it", "--out=D:\\daten\\plan Itz",
+         " Itz"),
+        # Every sign a name is made of, or the rest of it is read as text.
+        ("nothing, however the name is written",
+         "D:\\daten\\a.b-c_d$e~f%g#h@i&j+k", ""),
+        # In an escaped string the backslashes of the path are doubled, and a
+        # single one is an escape. It comes back as the space it stands for.
+        ("an escaped line end", '"C:\\\\daten\\nisch', '" isch'),
+        ("the line end of a file from Windows", '"C:\\\\daten\\r\\nisch', '"  isch'),
+        ("an escaped tab", '"C:\\\\daten\\tisch', '" isch'),
+        ("an escaped line end behind a share",
+         '"\\\\\\\\host\\\\daten\\nisch', '" isch'),
+        ("an escaped line end behind a last backslash",
+         '"C:\\\\daten\\\\\\nisch', '" isch'),
+        ("an escaped line end in front of a path", "isch\\nC:\\\\daten", "isch "),
+        ("an escaped line end in front of a share",
+         "isch\\n\\\\\\\\host\\\\daten", "isch "),
+        # Not in a path as somebody types it, where a name starts there.
+        ("a name that starts like an escape", "D:\\daten\\nisch isch", " isch"),
+        # What closed the thing around the path goes with it, or Itz would stand
+        # in the middle of a sentence.
+        ("a comma", "Pfad: D:\\daten\\plan, Itz", "Pfad:  Itz"),
+        ("the end of an object", '{"p":"C:\\\\daten"}, Itz', '{"p":"" Itz'),
+        ("the end of a table row", '"D:\\daten"| Itz', '"" Itz'),
+        ("a backtick", "`D:\\daten`, Itz", " Itz"),
+        # But only behind a path.
+        ("a comma in a chunk of its own", 'uf D:\\daten "guet", Itz',
+         'uf  "guet", Itz'),
+    ]
+    for name, text, want in next_to_a_path:
+        got = gate.strip_windows_paths(text)
+        check(f"next to a Windows path: {name}", got == want,
+              f"{text!r} -> {got!r}, wanted {want!r}")
+    # A path reaches across none of these, so that what stands in front of it
+    # and between two of them is left as well.
+    lost = []
+    for sign in "\"'<|,;":
+        fields = ["isch", "C:\\daten\\plan", "guet", "D:\\daten\\plan", "gsi"]
+        want = sign.join(["isch", "", "guet", "", "gsi"])
+        if gate.strip_windows_paths(sign.join(fields)) != want:
+            lost.append(sign)
+    check("next to a Windows path: the fields of a line without spaces",
+          not lost, f"taken with the path beside {lost}" if lost else
+          "between \" ' < | , and ;")
 
     # The three examples the README names, held to what the tokeniser really
     # does. The README described them as if the glued runs survived, because
@@ -735,6 +812,10 @@ def hook_checks(tmp):
         # chunks behind one path. Just under the pre-cut, so all of them
         # reach it.
         ("4000 short words behind a Windows path", "C:\\a " + "ab " * 3990),
+        # And the same pass inside one chunk, which it takes apart: a log line
+        # without a space in it and with a path in every object.
+        ("a 12 KB JSON line full of Windows paths",
+         '{"p":"C:\\\\a\\\\b","t":"x"},' * 479),
     ]
     # Each shape is held to what it actually costs, not to one flat ceiling.
     # A single 50 ms budget over shapes ranging from 0.3 ms to 7 ms gave the
@@ -772,10 +853,11 @@ def hook_checks(tmp):
         "2 MB of ordinary prose": 1.89,
         "500k recursively-decomposing codepoints": 6.63,
         "1.2 MB of decomposed Hangul": 1.76,
-        # Not from the same pass as the ten above: measured when the shape was
+        # Not from the same pass as the ten above: measured when each shape was
         # added, on another machine, and divided by what calibrate() said
-        # there. Re-record it with the others the next time they are taken.
+        # there. Re-record them with the others the next time they are taken.
         "4000 short words behind a Windows path": 3.2,
+        "a 12 KB JSON line full of Windows paths": 2.3,
     }
     # A shape with no recorded cost would silently fall back to the floor, so
     # the two lists are held to each other rather than zipped and hoped for.
