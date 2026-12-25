@@ -2,10 +2,13 @@ NOTICE — what in this repository derives from whose work
 ========================================================
 
 The MIT licence in LICENSE covers the code in this repository: hooks/,
-scripts/, and the packaging files. It does not, and cannot, grant rights over
-the underlying descriptions of Bernese German spelling, which are other
-people's scholarship. This file records where each part comes from so that
-anyone reusing the repository knows exactly what they are handling.
+scripts/, and the packaging files, with one exception that sits inside hooks/:
+the CHECKLIST string in hooks/berndeutsch_gate.py is a short copy of the
+rulebook and is CC BY-SA 4.0 like rules/, with the sources named below. The MIT
+licence does not, and cannot, grant rights over the underlying descriptions of
+Bernese German spelling, which are other people's scholarship. This file
+records where each part comes from so that anyone reusing the repository knows
+exactly what they are handling.
 
 rules/schrybwys.md and rules/schrybwys-compact.md
 -------------------------------------------------

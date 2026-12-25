@@ -829,6 +829,12 @@ def lookup_tool(here):
     return None
 
 
+# This string is not MIT like the code around it. It is a short copy of the
+# rulebook in rules/, the grammar points that follow the Alemannic Wikipedia
+# article included, and it is under the licence of rules/: CC BY-SA 4.0,
+# attributed as "Bärndütschi Schrybwys, github.com/sapn95/berndeutsch-for-ai".
+# LICENSE, NOTICE and the README say the same, and scripts/selftest.py fails
+# when one of them stops saying it.
 CHECKLIST = """Quick checklist:
 - closed i -> y (Zyt, schrybe, gsy, blybe, wyt); open i stays i (Schritt, lige);
   long open i is ii (viil, Riis)
