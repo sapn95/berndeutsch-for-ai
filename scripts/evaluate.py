@@ -176,6 +176,22 @@ def directionals():
         ("bd", "behind a label and an escaped line end",
          lambda t: '"Q:\\r\\n' + t,
          "a label in a pasted string is not a path"),
+        # And only the path goes. The rule first blanked everything up to the
+        # next space, and with it the full stop that lets a capitalised marker
+        # count, and in a JSON line without spaces the word next to the path.
+        # The last of the four is that line around the other rows: the path in
+        # it still has nothing to say.
+        ("bd", "behind a sentence that ends in a path",
+         lambda t: "Siehe D:\\daten\\plan. " + t,
+         "the full stop behind a path ends the sentence"),
+        ("bd", "behind a path in a JSON line",
+         lambda t: '{"path":"C:\\\\daten\\\\plan","text":"' + t + '"}',
+         "the field next to a path is not the path"),
+        ("bd", "in front of a path in a JSON line",
+         lambda t: '{"text":"' + t + '","path":"C:\\\\daten\\\\plan"}', "same"),
+        ("xx", "in a JSON line with a Windows path",
+         lambda t: '{"path":"C:\\\\daten\\\\tisch\\\\plan","text":"' + t + '"}',
+         "and the path is no dialect there either"),
         # And GLUE itself, which needs something that is NOT an address: no
         # dot, no slash, no at-sign, nothing for the address rule to catch. A
         # pod name is the real case that fired -- itz9q read as itz.
