@@ -370,12 +370,21 @@ argument and are included deliberately anyway: prose does write `and/or`, but
 neither half of that is a marker, and the cost of the occasional lost token is
 far below the cost of reading every URL path as dialect.
 
-A Windows path is taken out whole before any of that, when it starts with a
-drive (`D:\daten\tisch`) or a share (`\\host\share\tisch`). The backslash is
-not one of the four characters above, and a pasted log is full of the escapes
-`\n` and `\t`, which are read as the whitespace they stand for: in a path that
-turned `\tisch` into `isch`. A relative path such as `src\tisch` is not
-recognised, because nothing tells it from a tab escape in a pasted string.
+A Windows path is taken out before any of that, when it starts with a drive
+(`D:\daten\tisch`) or a share (`\\host\share\tisch`). The backslash is not one
+of the four characters above, and a pasted log is full of the escapes `\n` and
+`\t`, which are read as the whitespace they stand for: in a path that turned
+`\tisch` into `isch`.
+
+Not every Windows path is recognised, because a rule that also silenced Bernese
+would be the worse error. Three kinds are read as if the rule were not there:
+
+- What follows a space. The rule looks at one run of characters between spaces
+  at a time, so of `C:\Program Files\tisch\plan` only `C:\Program` goes.
+- A relative path such as `src\tisch`. Nothing tells it from a tab escape in a
+  pasted string.
+- A single name directly under the drive that starts with n, r or t, such as
+  `D:\tisch`. In a pasted string `Q:\nIsch` is a label and a line break.
 
 A false positive is harmless by construction: the injected text says *if* this
 message is Bärndütsch, use these rules, so an English answer stays English.

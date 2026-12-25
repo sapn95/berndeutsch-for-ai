@@ -224,6 +224,13 @@ FIRES = [
     ('"Hallo\\nisch\\nguet"', "escaped line breaks around the only marker"),
     ('"Q:\\nIsch das guet?"', "a one-letter label and an escaped line break "
      "are no drive"),
+    ('"Q:\\r\\nIsch das guet?"', "nor is the label with the line end of a "
+     "file from Windows behind it"),
+    ('Übersetz das: Q:\\"Isch das wahr?\\"', "nor with an escaped quote"),
+    # Escaped twice, as a string inside a string is: the pair of backslashes
+    # stands behind the end of a sentence, which is where a line break stands.
+    ('"Danke.\\\\n\\\\nChasch das mache?"', "an empty line escaped twice is no "
+     "share"),
 ]
 
 # Prompts that MUST stay silent. Every one of these fired at some point.
@@ -538,25 +545,45 @@ def hook_checks(tmp):
         ("a drive", "C:\\daten", True),
         ("a lower-case drive", "c:\\daten", True),
         ("a drive after a quote", '"D:\\daten\\tisch"', True),
+        ("a drive with a backslash before the closing quote",
+         '"D:\\daten\\"', True),
         ("a drive behind an option", "--out=D:\\daten", True),
-        # The SECOND colon decides here, so the search has to go on after a
-        # colon that was only a label.
         ("a drive after a label and an escaped quote",
          'cwd:\\"C:\\daten', True),
+        # The SECOND colon decides here, so the search has to go on after a
+        # colon that was only a label.
+        ("a drive after a label and an escaped line break",
+         'cwd:\\n"C:\\daten"', True),
         ("a share", "\\\\host\\share", True),
         ("a share after a quote", '"\\\\host\\share"', True),
         ("a share as JSON writes it", "\\\\\\\\host\\\\share", True),
+        ("a share behind an option", "--out=\\\\host\\share", True),
         # A first name that starts like an escape is still a path as soon as
         # a second backslash follows it.
         ("a drive and a name that starts like an escape", "C:\\ritz\\menu", True),
         ("a drive and nothing behind it", "C:\\", True),
         ("a label before an escaped line break", "Note:\\nisch", False),
+        # Two escapes, so that the second backslash is there and only the
+        # letter not standing alone says it is a label.
+        ("a label before two escapes and a further one", "Note:\\r\\nisch\\n",
+         False),
         # One letter, a colon and an escaped line break: a label in a pasted
         # string, and the word behind it may be the only marker there is.
         ("a one-letter label before an escaped line break", '"Q:\\nIsch', False),
+        ("a one-letter label before a Windows line end", '"Q:\\r\\nIsch', False),
+        ("a one-letter label before an empty line", '"Q:\\n\\nIsch', False),
         ("a one-letter label before an escaped tab", "a:\\tisch", False),
-        # The price of those two, written down: one name directly under the
-        # drive that starts with n, r or t is read as it was before.
+        # No Windows name can hold a quote, so the backslash of an escaped one
+        # is never a separator, wherever it stands.
+        ("a one-letter label before an escaped quote", 'Q:\\"Isch', False),
+        ("a one-letter label before a line break and a quote",
+         'Q:\\n\\"Isch', False),
+        ("a one-letter label, a line break, a word and a quote",
+         'Q:\\nIsch\\"', False),
+        ("an escaped object with one-letter keys",
+         '{a:\\"isch\\",b:\\"foo\\"}', False),
+        # The price of those, written down: one name directly under the drive
+        # that starts with n, r or t is read as it was before.
         ("a drive and one name that starts like an escape", "C:\\temp", False),
         ("a colon with no letter before it", ":\\daten", False),
         ("a digit before the colon", "1:\\daten", False),
@@ -569,7 +596,11 @@ def hook_checks(tmp):
         # The pair must open the path, and a name must follow it at once. Both
         # of these are a string that was escaped twice, with a marker in it.
         ("two doubled escapes inside a string", "isch\\\\nguet\\\\nMerci", False),
+        ("two doubled escapes behind a full stop",
+         '"Danke.\\\\n\\\\nChasch', False),
+        ("two doubled escapes behind a label", '"Frage:\\\\n\\\\nIsch', False),
         ("a doubled escape before a quote", '\\\\"isch\\\\"', False),
+        ("a doubled escape before a bracket", '"\\\\(isch\\\\)"', False),
         ("two backslashes and nothing else", "\\\\", False),
         ("a relative path", "src\\tisch", False),
         ("an ordinary word", "Bärndütsch", False),

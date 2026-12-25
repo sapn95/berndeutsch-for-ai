@@ -397,33 +397,43 @@ def looks_like_address(chunk):
 def looks_like_windows_path(chunk):
     """True for a whitespace-delimited chunk that holds a Windows path.
 
-    Only the two spellings that can be nothing else. A drive: one letter, a
-    colon and a backslash, the letter standing alone, so the label in
-    "Note:\\nisch" is not one. A share: two backslashes, a name and a further
-    backslash, at the start of the chunk or after a quote or a bracket; in
-    "one\\\\nline" the pair is an escaped line break in the middle of a string.
+    Only the two spellings that are hardly ever anything else. A drive: one
+    letter, a colon and a backslash, the letter standing alone, so the label in
+    "Note:\\r\\nisch" is not one. A share: two backslashes, a name and a further
+    backslash, at the start of the chunk or after a quote, a bracket or an
+    equals sign; in "one\\\\nline" and in "Merci.\\\\n\\\\nIsch" the pair is an
+    escaped line break in the middle of a string.
 
-    And one spelling that could be either is left alone: "Q:\\nIsch" is a
-    one-letter label and an escaped line break in a pasted string far more
-    often than it is a file named nIsch on drive Q. So a drive whose only
-    backslash is followed by n, r or t is not taken for one; a path of any
-    depth brings a second backslash.
+    And what could well be a string is left alone. "Q:\\nIsch" is a one-letter
+    label and an escaped line break far more often than it is a file named
+    nIsch on drive Q, so the escapes right behind the colon do not count,
+    however many there are: only a backslash after them makes a path, and one
+    of any depth brings it. An escaped quote counts as the quote it stands
+    for. No Windows name can hold one, and {a:\\"isch\\"} is an object with a
+    one-letter key.
 
-    A relative path such as src\\tisch has neither, and nothing tells it from
-    "name\\tuet", a tab escape in a pasted string. It is left to the escape
+    A relative path such as src\\tisch has neither prefix, and nothing tells it
+    from "name\\tuet", a tab escape in a pasted string. It is left to the escape
     rule in scan_window, as before: reading a pasted string as a path would
-    silence the Bernese in it, and a miss is the worse of the two errors.
+    silence the Bernese in it, and a miss is the worse of the two errors. The
+    same goes for what stands behind a space in a path: it is a chunk of its
+    own here, and it has lost the prefix.
     """
+    chunk = chunk.replace('\\"', '"')
     i = chunk.find(":\\")
     while i != -1:
         if (i and chunk[i - 1].isascii() and chunk[i - 1].isalpha()
-                and (i == 1 or not chunk[i - 2].isalnum())
-                and (chunk[i + 2:i + 3] not in ("n", "r", "t")
-                     or "\\" in chunk[i + 2:])):
-            return True
+                and (i == 1 or not chunk[i - 2].isalnum())):
+            # Past the escapes a label can have behind it: a line end, the
+            # \r\n of a file from Windows, an empty line, an indent.
+            rest = i + 1
+            while chunk[rest:rest + 2] in ("\\n", "\\r", "\\t"):
+                rest += 2
+            if chunk.find("\\", rest) != -1:
+                return True
         i = chunk.find(":\\", i + 1)
     i = chunk.find("\\\\")
-    if i == -1 or (i and chunk[i - 1].isalnum()):
+    if i == -1 or (i and chunk[i - 1] not in "\"'`([{<=„“«»"):
         return False
     # Every backslash of the prefix, because a path pasted out of JSON or a
     # string literal has four of them there.
