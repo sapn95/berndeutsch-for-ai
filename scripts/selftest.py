@@ -1686,8 +1686,11 @@ def citation_checks():
     print("licence: every statement of the split names the checklist")
     for path in (REPO / "LICENSE", REPO / "NOTICE", REPO / "README.md"):
         paragraphs = path.read_text(encoding="utf-8").split("\n\n")
+        # Behind the name, not anywhere in the paragraph: the README's names
+        # the licence of rules/ first, so a sentence that calls the checklist
+        # MIT stood next to it and passed.
         check(f"{path.name} says the checklist in the hook is CC BY-SA 4.0",
-              any("CHECKLIST" in p and "CC BY-SA 4.0" in " ".join(p.split())
+              any("CC BY-SA 4.0" in " ".join(p.partition("CHECKLIST")[2].split())
                   for p in paragraphs))
     above = HOOK.read_text(encoding="utf-8").split('CHECKLIST = """')[0]
     comment = []
